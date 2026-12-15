@@ -121,6 +121,56 @@ function heatLegend({ palette, x, y, fontSize = 9.5 }) {
   return `<text x="${x}" y="${y}" font-size="${fontSize}" fill="${palette.muted}">Less</text>${squares}<text x="${x + 34 + palette.heat.length * 12 + 4}" y="${y}" font-size="${fontSize}" fill="${palette.muted}">More</text>`;
 }
 
+const LANGUAGE_GLYPHS = {
+  c: "C",
+  "c++": "C++",
+  "c#": "C#",
+  typescript: "TS",
+  javascript: "JS",
+  python: "Py",
+  html: "</>",
+  css: "{}",
+  scss: "S",
+  rust: "Rs",
+  go: "Go",
+  nix: "N",
+  shell: ">_",
+  bash: ">_",
+  powershell: "PS",
+  sql: "DB",
+  plpgsql: "PG",
+  java: "J",
+  kotlin: "Kt",
+  swift: "Sw",
+  php: "P",
+  ruby: "Rb",
+  lua: "Lu",
+  dart: "Dt",
+  vue: "V",
+  svelte: "Sv",
+  r: "R",
+};
+
+function languageGlyph(name) {
+  const key = String(name || "").trim().toLowerCase();
+  if (LANGUAGE_GLYPHS[key]) return LANGUAGE_GLYPHS[key];
+  const compact = String(name || "?")
+    .replace(/[^\p{L}\p{N}+#]/gu, "")
+    .slice(0, 2)
+    .toUpperCase();
+  return compact || "?";
+}
+
+function languageIconMarkup(language, { palette, x, y }) {
+  const color = String(language.color || palette.champagne);
+  const glyph = languageGlyph(language.name);
+  const fontSize = glyph.length >= 3 ? 6.9 : glyph.length === 2 ? 8.4 : 10;
+  return `<g class="lang-icon">
+  <rect x="${x}" y="${y - 13}" width="18" height="18" rx="4.5" fill="${escapeXml(color)}" fill-opacity=".2" stroke="${escapeXml(color)}" stroke-opacity=".72" stroke-width="1"/>
+  <text x="${x + 9}" y="${(y - 2.2).toFixed(1)}" text-anchor="middle" font-size="${fontSize}" font-weight="700" fill="${palette.ivory}">${escapeXml(glyph)}</text>
+</g>`;
+}
+
 function languageRows(topLanguages, { palette, x, width, startY, gap, nameSize, shareSize, trackHeight = 4 }) {
   if (!topLanguages.length) {
     return {
@@ -139,8 +189,8 @@ function languageRows(topLanguages, { palette, x, width, startY, gap, nameSize, 
       const percentage = (language.size / total) * 100;
       const barWidth = Math.max(8, (percentage / 100) * width);
       return `<g>
-  <circle cx="${x + 4}" cy="${y - 4}" r="3.4" fill="${escapeXml(language.color)}"/>
-  <text x="${x + 16}" y="${y}" font-size="${nameSize}" font-weight="600" fill="${palette.ivory}">${escapeXml(truncate(language.name, 24))}</text>
+  ${languageIconMarkup(language, { palette, x, y })}
+  <text x="${x + 27}" y="${y}" font-size="${nameSize}" font-weight="600" fill="${palette.ivory}">${escapeXml(truncate(language.name, 22))}</text>
   <text x="${x + width}" y="${y}" text-anchor="end" font-size="${shareSize}" fill="${palette.muted}">${formatNumber(percentage, 1)}%</text>
   <rect x="${x}" y="${y + 10}" width="${width}" height="${trackHeight}" rx="${trackHeight / 2}" fill="${palette.faint}" fill-opacity=".45"/>
   <rect x="${x}" y="${y + 10}" width="${barWidth.toFixed(1)}" height="${trackHeight}" rx="${trackHeight / 2}" fill="${palette.languageTint}" fill-opacity="${opacities[index] ?? 0.3}"/>

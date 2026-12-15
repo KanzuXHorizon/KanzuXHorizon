@@ -58,6 +58,8 @@ npm run validate
 | Celestial Chronicle | `assets/horizon-chronicle-{desktop,mobile}-{dark,light}.svg` | 1200×280 / 420×230 |
 | Dragon seal signature | `assets/horizon-signature-{desktop,mobile}-{dark,light}.svg` | 1200×230 / 420×230 |
 
+Language spectrum rows include an original vector badge with a short language monogram, colored by the language color. No external icon files or network requests are used.
+
 README uses `<picture>` with `prefers-color-scheme` and a mobile `max-width: 600px` source. Text links remain usable if images fail.
 
 ## Motion

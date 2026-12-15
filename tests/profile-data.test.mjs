@@ -486,6 +486,33 @@ test("aggregates private repositories without requesting or storing private deta
   assert.ok(!telemetry.includes("secret-project"));
 });
 
+test("draws original language icon badges for the spectrum rows", () => {
+  const repositories = [
+    repository({
+      name: "langs",
+      languages: {
+        edges: [
+          { size: 500, node: { name: "C", color: "#555555" } },
+          { size: 400, node: { name: "TypeScript", color: "#3178c6" } },
+          { size: 300, node: { name: "Python", color: "#3572A5" } },
+          { size: 200, node: { name: "HTML", color: "#e34c26" } },
+          { size: 100, node: { name: "Zig", color: "#ec915c" } },
+        ],
+      },
+    }),
+  ];
+  const snapshot = buildProfileSnapshot(userFixture(repositories), {
+    username: "profile-owner",
+  });
+  const telemetry = renderTelemetry({ palette: PALETTES.dark, snapshot });
+  assert.equal((telemetry.match(/class="lang-icon"/g) || []).length, 5);
+  assert.ok(telemetry.includes(">C</text>"));
+  assert.ok(telemetry.includes(">TS</text>"));
+  assert.ok(telemetry.includes(">Py</text>"));
+  assert.ok(telemetry.includes("&lt;/&gt;"));
+  assert.ok(telemetry.includes(">ZI</text>"));
+});
+
 test("falls back to public-only totals when private aggregate is unavailable", () => {
   const repositories = [repository({ name: "public-one" })];
   const snapshot = buildProfileSnapshot(userFixture(repositories), {
