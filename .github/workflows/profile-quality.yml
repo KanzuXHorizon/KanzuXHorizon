@@ -12,6 +12,7 @@ on:
       - assets/**
       - scripts/**
       - tests/**
+      - docs/**
       - .github/**
 
 permissions:
@@ -25,7 +26,7 @@ jobs:
   validate:
     name: Test generator and profile assets
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
 
     steps:
       - name: Check out profile repository
@@ -44,10 +45,11 @@ jobs:
       - name: Generate a live profile preview
         env:
           GH_TOKEN: ${{ github.token }}
+          PROFILE_AGGREGATE_TOKEN: ${{ secrets.PROFILE_AGGREGATE_TOKEN }}
           PROFILE_USERNAME: ${{ github.repository_owner }}
           PROFILE_FEATURED_REPOSITORIES: ${{ vars.PROFILE_FEATURED_REPOSITORIES }}
-          PROFILE_METRICS_OUTPUT: ${{ runner.temp }}/profile-assets/profile-metrics.svg
-          PROFILE_METRICS_MOBILE_OUTPUT: ${{ runner.temp }}/profile-assets/profile-metrics-mobile.svg
+          PROFILE_ASSETS_DIR: ${{ runner.temp }}/profile-assets
+          PROFILE_README_OUTPUT: none
         run: npm run generate:profile
 
       - name: Validate README and SVG assets

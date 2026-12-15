@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "generate:profile": "node scripts/generate-profile-metrics.mjs",
-    "check:syntax": "node --check scripts/lib/profile-data.mjs && node --check scripts/generate-profile-metrics.mjs",
+    "check:syntax": "node --check scripts/lib/profile-data.mjs && node --check scripts/lib/featured-repositories.mjs && node --check scripts/lib/design-tokens.mjs && node --check scripts/lib/horizon-primitives.mjs && node --check scripts/lib/render-assets.mjs && node --check scripts/generate-profile-metrics.mjs",
     "test": "node --test",
+    "validate": "python3 scripts/validate-profile.py",
     "check": "npm run check:syntax && npm test"
   },
   "engines": {
