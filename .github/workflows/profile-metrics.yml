@@ -9,8 +9,8 @@ on:
       - main
     paths:
       - package.json
-      - scripts/generate-profile-metrics.mjs
-      - scripts/lib/profile-data.mjs
+      - README.md
+      - scripts/**
       - .github/workflows/profile-metrics.yml
 
 permissions: {}
@@ -21,9 +21,9 @@ concurrency:
 
 jobs:
   refresh:
-    name: Generate GitHub snapshot
+    name: Generate HORIZON assets
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: write
 
@@ -39,25 +39,29 @@ jobs:
       - name: Run generator checks
         run: npm run check
 
-      - name: Generate profile metrics
+      - name: Generate HORIZON assets and README selection
         env:
           GH_TOKEN: ${{ github.token }}
+          PROFILE_AGGREGATE_TOKEN: ${{ secrets.PROFILE_AGGREGATE_TOKEN }}
           PROFILE_USERNAME: ${{ github.repository_owner }}
           PROFILE_FEATURED_REPOSITORIES: ${{ vars.PROFILE_FEATURED_REPOSITORIES }}
         run: npm run generate:profile
 
-      - name: Commit changed metrics
+      - name: Validate generated profile
+        run: python3 scripts/validate-profile.py
+
+      - name: Commit changed assets
         shell: bash
         run: |
           set -euo pipefail
-          git add assets/profile-metrics.svg assets/profile-metrics-mobile.svg
+          git add assets/horizon-*.svg README.md
 
           if git diff --cached --quiet; then
-            echo "Profile metrics are already current."
+            echo "HORIZON profile assets are already current."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore(profile): refresh public metrics [skip ci]"
+          git commit -m "chore(profile): refresh HORIZON assets [skip ci]"
           git push

@@ -1,8 +1,11 @@
 import { execFileSync } from "node:child_process";
 
+import { FEATURED_REPOSITORY_ALLOWLIST } from "./featured-repositories.mjs";
+
 const DAY_MS = 86_400_000;
 const DEFAULT_FEATURED_LIMIT = 3;
 const DEFAULT_LANGUAGE_LIMIT = 5;
+const FETCH_TIMEOUT_MS = 30_000;
 
 const PROFILE_QUERY = `query($login:String!,$from:DateTime!,$to:DateTime!){
   user(login:$login){
@@ -23,6 +26,7 @@ const PROFILE_QUERY = `query($login:String!,$from:DateTime!,$to:DateTime!){
     repositories(first:100,privacy:PUBLIC,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){
       nodes{
         name
+        url
         isFork
         isArchived
         stargazerCount
@@ -84,7 +88,7 @@ export function createContributionRange(now) {
 export function parseRepositoryNames(value = "") {
   return [
     ...new Set(
-      value
+      String(value ?? "")
         .split(/[\n,]/)
         .map((name) => name.trim())
         .filter(Boolean),
@@ -92,36 +96,133 @@ export function parseRepositoryNames(value = "") {
   ];
 }
 
-export function fetchProfileUser({ username, from, to }) {
-  const raw = execFileSync(
-    "gh",
-    [
-      "api",
-      "graphql",
-      "-f",
-      `query=${PROFILE_QUERY}`,
-      "-F",
-      `login=${username}`,
-      "-F",
-      `from=${from}`,
-      "-F",
-      `to=${to}`,
-    ],
-    { encoding: "utf8", maxBuffer: 12 * 1024 * 1024 },
-  );
+// Private aggregate query. It never requests repository names, descriptions or
+// URLs: only fork status and language sizes, so private details cannot leak.
+const PRIVATE_LANGUAGE_QUERY = `query($login:String!){
+  user(login:$login){
+    privateRepositories:repositories(first:100,privacy:PRIVATE,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){
+      nodes{
+        isFork
+        languages(first:10,orderBy:{field:SIZE,direction:DESC}){
+          edges{size node{name color}}
+        }
+      }
+    }
+  }
+}`;
 
-  const payload = JSON.parse(raw);
-  if (payload.errors?.length) {
+export function parsePrivateLanguageResponse(payload) {
+  if (payload?.errors?.length) return { available: false, repositories: [] };
+  const connection = payload?.data?.user?.privateRepositories;
+  if (!connection || !Array.isArray(connection.nodes)) {
+    return { available: false, repositories: [] };
+  }
+  // Keep only fork status and languages. Any extra field is dropped.
+  return {
+    available: true,
+    repositories: connection.nodes.filter(Boolean).map((node) => ({
+      isFork: Boolean(node.isFork),
+      languages: {
+        edges: (node.languages?.edges || [])
+          .filter((edge) => edge?.node?.name && edge?.size > 0)
+          .map((edge) => ({
+            size: edge.size,
+            node: {
+              name: edge.node.name,
+              color: edge.node.color || "#94a3b8",
+            },
+          })),
+      },
+    })),
+  };
+}
+
+export function fetchPrivateLanguageAggregate({ username, token } = {}) {
+  if (process.env.PROFILE_INCLUDE_PRIVATE === "0") {
+    return { available: false, repositories: [] };
+  }
+  const args = [
+    "api",
+    "graphql",
+    "-f",
+    `query=${PRIVATE_LANGUAGE_QUERY}`,
+    "-F",
+    `login=${username}`,
+  ];
+  const environment = token
+    ? { ...process.env, GH_TOKEN: token }
+    : process.env;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const raw = execFileSync("gh", args, {
+        encoding: "utf8",
+        timeout: FETCH_TIMEOUT_MS,
+        maxBuffer: 12 * 1024 * 1024,
+        env: environment,
+      });
+      return parsePrivateLanguageResponse(JSON.parse(raw));
+    } catch {
+      if (attempt < 2) {
+        Atomics.wait(
+          new Int32Array(new SharedArrayBuffer(4)),
+          0,
+          0,
+          attempt * 1000,
+        );
+      }
+    }
+  }
+  // Token cannot read private repositories: fall back to public-only aggregates.
+  return { available: false, repositories: [] };
+}
+
+export function parseProfileResponse(payload, username) {
+  if (payload?.errors?.length) {
     throw new Error(
       `GitHub GraphQL request failed: ${payload.errors
         .map((error) => error.message)
         .join("; ")}`,
     );
   }
-
-  const user = payload.data?.user;
+  const user = payload?.data?.user;
   if (!user) throw new Error(`GitHub user not found: ${username}`);
+  if (!user.contributionsCollection?.contributionCalendar?.weeks) {
+    throw new Error(`GitHub contribution calendar missing for: ${username}`);
+  }
   return user;
+}
+
+export function fetchProfileUser({ username, from, to }) {
+  const args = [
+    "api",
+    "graphql",
+    "-f",
+    `query=${PROFILE_QUERY}`,
+    "-F",
+    `login=${username}`,
+    "-F",
+    `from=${from}`,
+    "-F",
+    `to=${to}`,
+  ];
+
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const raw = execFileSync("gh", args, {
+        encoding: "utf8",
+        timeout: FETCH_TIMEOUT_MS,
+        maxBuffer: 12 * 1024 * 1024,
+      });
+      return parseProfileResponse(JSON.parse(raw), username);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 3) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attempt * 1000);
+      }
+    }
+  }
+  throw lastError;
 }
 
 export function getOwnedPublicRepositories(user, username) {
@@ -129,43 +230,58 @@ export function getOwnedPublicRepositories(user, username) {
     (repository) =>
       repository &&
       !repository.isFork &&
-      repository.name.toLowerCase() !== username.toLowerCase(),
+      repository.name.toLowerCase() !== String(username).toLowerCase(),
   );
 }
 
-function compareRepositories(a, b) {
-  return (
-    b.stargazerCount - a.stargazerCount ||
-    b.forkCount - a.forkCount ||
-    new Date(b.pushedAt) - new Date(a.pushedAt) ||
-    a.name.localeCompare(b.name)
-  );
-}
-
+// Positive allowlist selection. No discovery or auto-fill: only allowlisted
+// public repositories can be featured, and empty slots stay empty.
+// An optional environment preference can narrow the allowlist, never extend it.
 export function selectFeaturedRepositories(
   repositories,
-  preferredNames = [],
-  limit = DEFAULT_FEATURED_LIMIT,
+  {
+    allowlist = FEATURED_REPOSITORY_ALLOWLIST,
+    preferredNames = [],
+    limit = DEFAULT_FEATURED_LIMIT,
+  } = {},
 ) {
   const byName = new Map(
-    repositories.map((repository) => [repository.name.toLowerCase(), repository]),
+    (repositories || [])
+      .filter((repository) => repository && !repository.isFork)
+      .map((repository) => [repository.name.toLowerCase(), repository]),
   );
-  const preferred = [];
-  const preferredSet = new Set();
-  for (const name of preferredNames) {
-    const repository = byName.get(name.toLowerCase());
-    if (!repository || preferredSet.has(repository.name)) continue;
-    preferred.push(repository);
-    preferredSet.add(repository.name);
-  }
-  const discovered = repositories
-    .filter(
-      (repository) =>
-        !repository.isArchived && !preferredSet.has(repository.name),
-    )
-    .sort(compareRepositories);
 
-  return [...preferred, ...discovered].slice(0, Math.max(1, limit));
+  const preferred = preferredNames.map((name) => name.toLowerCase());
+  const narrowed =
+    preferred.length > 0
+      ? allowlist.filter((entry) => preferred.includes(entry.name.toLowerCase()))
+      : allowlist;
+  const entries = narrowed.length > 0 ? narrowed : allowlist;
+
+  const selected = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const key = entry.name.toLowerCase();
+    if (seen.has(key)) continue;
+    if (entry.isPrivate) {
+      seen.add(key);
+      selected.push({
+        name: entry.name,
+        blurb: entry.blurb || "",
+        isPrivate: true,
+      });
+      continue;
+    }
+    const repository = byName.get(key);
+    if (!repository) continue;
+    seen.add(key);
+    selected.push({
+      ...repository,
+      blurb: entry.blurb || "",
+    });
+  }
+
+  return selected.slice(0, Math.max(0, limit));
 }
 
 export function selectCurrentPublicRepository(repositories) {
@@ -222,11 +338,11 @@ export function calculateContributionMetrics(user, repositories) {
       publicRepositories:
         user.publicRepositories?.totalCount ?? repositories.length,
       stars: repositories.reduce(
-        (sum, repository) => sum + repository.stargazerCount,
+        (sum, repository) => sum + (repository.stargazerCount || 0),
         0,
       ),
       forks: repositories.reduce(
-        (sum, repository) => sum + repository.forkCount,
+        (sum, repository) => sum + (repository.forkCount || 0),
         0,
       ),
       followers: user.followers?.totalCount || 0,
@@ -277,28 +393,42 @@ export function buildProfileSnapshot(
   user,
   {
     username,
+    allowlist = FEATURED_REPOSITORY_ALLOWLIST,
     preferredRepositoryNames = [],
     featuredLimit = DEFAULT_FEATURED_LIMIT,
     languageLimit = DEFAULT_LANGUAGE_LIMIT,
+    privateAggregate = { available: false, repositories: [] },
   },
 ) {
   const repositories = getOwnedPublicRepositories(user, username);
-  const featuredRepositories = selectFeaturedRepositories(
-    repositories,
-    preferredRepositoryNames,
-    featuredLimit,
-  );
+  const featuredRepositories = selectFeaturedRepositories(repositories, {
+    allowlist,
+    preferredNames: preferredRepositoryNames,
+    limit: featuredLimit,
+  });
   const currentPublicRepository = selectCurrentPublicRepository(repositories);
   const { weeks, days, metrics } = calculateContributionMetrics(
     user,
     repositories,
   );
 
+  // Private repositories contribute only to aggregate totals and language
+  // sizes. Their names and details are never requested or stored.
+  const privateRepositories = (privateAggregate?.repositories || []).filter(
+    (repository) => repository && !repository.isFork,
+  );
+  const privateAggregateIncluded = Boolean(privateAggregate?.available);
+  metrics.repositoriesTotal = repositories.length + privateRepositories.length;
+
   return {
     repositories,
     featuredRepositories,
     currentPublicRepository,
-    topLanguages: aggregateLanguages(featuredRepositories, languageLimit),
+    privateAggregateIncluded,
+    topLanguages: aggregateLanguages(
+      [...repositories, ...privateRepositories],
+      languageLimit,
+    ),
     weeks,
     days,
     metrics,
