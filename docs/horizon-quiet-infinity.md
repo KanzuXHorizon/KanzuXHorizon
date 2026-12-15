@@ -67,7 +67,7 @@ README uses `<picture>` with `prefers-color-scheme` and a mobile `max-width: 600
 - Hero: corona breathing, orbital rings with counter-rotating planets, twinkling stars, shimmering horizon.
 - Telemetry: twinkling header star, shimmering hairlines, slow opacity wave over the highest-intensity calendar cells.
 - Celestial Chronicle replaces the old snake. Each day is one node, left to right, with size and palette level mapped from the daily count. Gaps stay gaps. Private totals stay aggregate. Nodes twinkle in chronological phase and a slow shooting star crosses the field.
-- Dragon seal: energy flows along the dragon body with an animated stroke dash, outer tick rings rotate in opposite directions, the eclipse star and eye breathe.
+- Dragon seal: energy flows along the dragon body with an animated stroke dash, outer tick rings rotate in opposite directions, two small stars orbit the seal, the eclipse star and eye breathe, and the star field twinkles.
 - Every asset has `@media (prefers-reduced-motion: reduce)` which disables animation.
 
 Compatibility basis: GitHub serves README SVG through an `<img>` context in secure animated mode. Scripts and external fetches do not run, but internal `<style>` keyframes and `prefers-reduced-motion` do. `<picture>` + `prefers-color-scheme` is supported on GitHub. Direct viewing of an SVG file also works.

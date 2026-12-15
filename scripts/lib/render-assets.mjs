@@ -610,7 +610,7 @@ export function renderSignature({ palette, variant = "desktop" }) {
     const stars = starField({
       palette,
       seed: 901,
-      count: 14,
+      count: 18,
       width,
       height,
       regions: [
@@ -633,8 +633,8 @@ ${dragonSealMarkup({ palette, cx: 210, cy: 84, scale: 0.92 })}
   const height = 230;
   const stars = starField({
     palette,
-    seed: 5150,
-    count: 20,
+          seed: 5150,
+      count: 28,
     width,
     height,
     regions: [
