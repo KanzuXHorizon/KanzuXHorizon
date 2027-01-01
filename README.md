@@ -21,7 +21,7 @@
 </div>
 
 <!-- HORIZON:SELECTED-WORK:START -->
-- **[Fca-Horizon-Remastered](https://github.com/KanzuXHorizon/Fca-Horizon-Remastered)** · Public archive · JavaScript · 18 stars · 58 forks — Facebook chat API.
+- **[Fca-Horizon-Remastered](https://github.com/KanzuXHorizon/Fca-Horizon-Remastered)** · Public archive · JavaScript · 18 stars · 57 forks — Facebook chat API.
 - **[Simple-Youtube-Presence](https://github.com/KanzuXHorizon/Simple-Youtube-Presence)** · Public · JavaScript · 1 star · 1 fork — YouTube presence integration.
 - **MyInterview** — Private repository.
 <!-- HORIZON:SELECTED-WORK:END -->
